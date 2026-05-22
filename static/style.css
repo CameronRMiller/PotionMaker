@@ -1,0 +1,327 @@
+:root {
+  --bg: #1a1625;
+  --surface: #252033;
+  --border: #3d3550;
+  --text: #ebe6f2;
+  --muted: #9b92ad;
+  --accent: #7c5cbf;
+  --accent-hover: #9470d4;
+  --gold: #e8b84a;
+  --combat: #c45c5c;
+  --utility: #5c9ec4;
+  --whimsy: #9c5cc4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+  padding: 1.5rem 2rem 3rem;
+  line-height: 1.5;
+  max-width: 900px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  color: var(--gold);
+}
+
+.subtitle {
+  color: var(--muted);
+  margin: 0.25rem 0 1rem;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.alert {
+  background: #3a2830;
+  border: 1px solid var(--combat);
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1.5rem 0 1rem;
+  flex-wrap: wrap;
+}
+
+.tab {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.panel {
+  display: none;
+}
+
+.panel.active {
+  display: block;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+select,
+input[type="number"] {
+  width: 100%;
+  max-width: 400px;
+  padding: 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  margin-bottom: 1rem;
+}
+
+.btn-primary,
+.btn-secondary {
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: white;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.status {
+  margin-left: 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.info-box {
+  background: var(--surface);
+  border-left: 4px solid var(--accent);
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+  border-radius: 0 6px 6px 0;
+}
+
+.info-box.hidden {
+  display: none;
+}
+
+.combo-list {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+
+.combo-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.combo-card.best {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(232, 184, 74, 0.3);
+}
+
+.combo-card .rank {
+  font-size: 0.75rem;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.combo-card .ingredients {
+  font-weight: 600;
+  margin: 0.25rem 0;
+}
+
+.combo-card .stats {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.combo-card .cost {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.type-combat { color: var(--combat); }
+.type-utility { color: var(--utility); }
+.type-whimsy { color: var(--whimsy); }
+
+.discovery-slot {
+  margin-bottom: 1.5rem;
+}
+
+.discovery-slot h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.experiment-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+
+.experiment-form label {
+  margin: 0;
+}
+
+.experiment-form select,
+.experiment-form input {
+  margin: 0.25rem 0 0;
+  width: 140px;
+}
+
+footer {
+  margin-top: 2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+footer a {
+  color: var(--accent-hover);
+}
+
+/* Potion picker (grouped list + hover tooltip) */
+.potion-picker {
+  position: relative;
+  max-width: 400px;
+  margin-bottom: 1rem;
+}
+
+.potion-picker-toggle {
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.potion-picker-toggle:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.potion-picker-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.potion-picker-menu {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.potion-picker-group-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.potion-picker-option {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.75rem;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+
+.potion-picker-option:hover,
+.potion-picker-option:focus {
+  background: rgba(124, 92, 191, 0.2);
+  outline: none;
+}
+
+.potion-picker-option.selected {
+  background: rgba(124, 92, 191, 0.35);
+}
+
+.potion-picker-score {
+  flex: 0 0 1.5rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.potion-picker-name {
+  flex: 1;
+}
+
+.potion-picker-tooltip {
+  position: fixed;
+  z-index: 200;
+  max-width: 320px;
+  padding: 0.6rem 0.75rem;
+  background: #2d2640;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--text);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Potion Maker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <h1>Potion Maker</h1>
+    <p class="subtitle">Cheapest ingredient mixes from your Google Sheet</p>
+    <button type="button" id="refresh-btn" class="btn-secondary">Reload sheet data</button>
+    <span id="status" class="status"></span>
+  </header>
+
+  {% if error %}
+  <section class="alert">
+    <strong>Could not load spreadsheet.</strong>
+    <p>{{ error }}</p>
+    <p>See <code>README.md</code> for setup (Google service account or public CSV export).</p>
+  </section>
+  {% else %}
+  <p class="meta">{{ ingredients_count }} known ingredients loaded · On tied scores, you choose which potion to craft</p>
+  {% endif %}
+
+  <nav class="tabs">
+    <button type="button" class="tab active" data-tab="craft">Craft known potion</button>
+    <button type="button" class="tab" data-tab="discover">Discover new potions</button>
+    <button type="button" class="tab" data-tab="experiment">Custom experiment</button>
+  </nav>
+
+  <main>
+    <section id="panel-craft" class="panel active">
+      <label id="potion-picker-label">Select potion</label>
+      <div class="potion-picker" id="potion-picker">
+        <button
+          type="button"
+          class="potion-picker-toggle"
+          id="potion-picker-toggle"
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          aria-labelledby="potion-picker-label"
+          {% if error %}disabled{% endif %}
+        >— Choose a potion —</button>
+        <div class="potion-picker-tooltip" id="potion-tooltip" role="tooltip" hidden></div>
+        <div class="potion-picker-menu" id="potion-picker-menu" role="listbox" hidden>
+          {% for group in potion_groups %}
+          <div class="potion-picker-group" role="group" aria-label="{{ group.label }}">
+            <div class="potion-picker-group-label type-{{ group.type }}">{{ group.label }}</div>
+            {% for p in group.potions %}
+            <button
+              type="button"
+              class="potion-picker-option type-{{ group.type }}"
+              role="option"
+              data-name="{{ p.name | e }}"
+              data-type="{{ p.potion_type }}"
+              data-score="{{ p.required_score }}"
+              data-effect="{{ p.effect | e }}"
+            >
+              <span class="potion-picker-score">{{ p.required_score }}</span>
+              <span class="potion-picker-name">{{ p.name }}</span>
+            </button>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div id="potion-info" class="info-box hidden"></div>
+      <div id="craft-results"></div>
+    </section>
+
+    <section id="panel-discover" class="panel">
+      <p>Undiscovered potion slots and the cheapest mixes to hit each one.</p>
+      <button type="button" id="load-discovery" class="btn-primary" {% if error %}disabled{% endif %}>Load discovery targets</button>
+      <div id="discovery-results"></div>
+    </section>
+
+    <section id="panel-experiment" class="panel">
+      <p>Enter a target type and score to find the cheapest three-ingredient mix.</p>
+      <div class="experiment-form">
+        <label>
+          Type
+          <select id="exp-type">
+            <option value="combat">Combat</option>
+            <option value="utility">Utility</option>
+            <option value="whimsy">Whimsy</option>
+          </select>
+        </label>
+        <label>
+          Score
+          <input type="number" id="exp-score" min="0" value="5">
+        </label>
+        <button type="button" id="run-experiment" class="btn-primary" {% if error %}disabled{% endif %}>Find cheapest mix</button>
+      </div>
+      <div id="experiment-results"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Sheet: <a href="https://docs.google.com/spreadsheets/d/{{ spreadsheet_id }}/edit" target="_blank" rel="noopener">Open spreadsheet</a></p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
