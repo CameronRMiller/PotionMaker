@@ -33,7 +33,7 @@ Data reloads when you click **Reload sheet data** or restart the server.
 ### 1. Install dependencies
 
 ```powershell
-cd "C:\Users\Cameron's HotRod\Desktop\GITHUB Projects\PotionMaker"
+cd "C:\Users\Username\path_to_project_folder"
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
@@ -53,87 +53,6 @@ Edit `.env` — see [Configuration](#configuration-env) below.
 ```
 
 Open **http://127.0.0.1:5000**.
-
----
-
-## Deploy to potion.cameronrmiller.com (Render + Cloudflare)
-
-Your portfolio at **cameronrmiller.com** stays on **GitHub Pages + Cloudflare** (static React). Potion Maker runs separately on **Render** and uses a **subdomain** — same Cloudflare account, different origin.
-
-### Step 1 — Push this project to GitHub
-
-1. Create a new repo on GitHub (e.g. `PotionMaker`).
-2. In this folder:
-
-```powershell
-cd "C:\Users\Cameron's HotRod\Desktop\GITHUB Projects\PotionMaker"
-git init
-git add .
-git commit -m "Initial Potion Maker deploy"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/PotionMaker.git
-git push -u origin main
-```
-
-Do **not** commit `.env`, `credentials.json`, or `.venv` (they're in `.gitignore`).
-
-### Step 2 — Create a Render web service
-
-1. Sign in at [render.com](https://render.com) (GitHub login is easiest).
-2. **New → Web Service** → connect the `PotionMaker` repo.
-3. Settings:
-   - **Name:** `potion-maker` (or similar)
-   - **Region:** pick one close to you
-   - **Branch:** `main`
-   - **Runtime:** Python 3
-   - **Build command:** `pip install -r requirements.txt`
-   - **Start command:** `gunicorn --bind 0.0.0.0:$PORT --workers 2 potion_maker.app:app`
-4. **Instance type:** Free works for testing (app may sleep after ~15 min idle; first visit can be slow). Paid tier stays always warm.
-
-### Step 3 — Add environment variables on Render
-
-In the service → **Environment**, add the same values as your local `.env`:
-
-| Key | Example / notes |
-|-----|-----------------|
-| `SPREADSHEET_ID` | `119oKDpgvaEQTyk7SVlhNzn1EdYFtYc2FqnvyMkcjPm4` |
-| `INGREDIENTS_SHEET` | Your tab name (e.g. `Dante's Known Ingredients` or `Ingredients`) |
-| `POTIONS_SHEET` | Your tab name (e.g. `Dante's Potion List` or `COMMON POTIONS`) |
-| `USE_PUBLIC_CSV` | `true` (matches local setup; sheet must be **anyone with link can view**) |
-| `INGREDIENTS_GID` | From ingredient tab URL `#gid=...` |
-| `POTIONS_GID` | From potions tab URL `#gid=...` |
-
-If you use a service account instead of public CSV, paste the **entire** `credentials.json` contents into an env var (e.g. `GOOGLE_CREDENTIALS_JSON`) — that requires a small code change; public CSV is simpler for deploy.
-
-Click **Save** and deploy. Wait until status is **Live**. Note the URL, e.g. `https://potion-maker-xxxx.onrender.com` — open it and confirm the app loads.
-
-### Step 4 — Add custom domain on Render
-
-1. Render service → **Settings → Custom Domains**.
-2. Add **`potion.cameronrmiller.com`**.
-3. Render shows a **CNAME target** (e.g. `potion-maker-xxxx.onrender.com`). Keep that tab open.
-
-### Step 5 — DNS in Cloudflare
-
-1. [dash.cloudflare.com](https://dash.cloudflare.com) → zone **cameronrmiller.com** → **DNS**.
-2. **Add record:**
-   - **Type:** `CNAME`
-   - **Name:** `potion`
-   - **Target:** the Render hostname from Step 4 (no `https://`)
-   - **Proxy status:** **Proxied** (orange cloud) is fine
-3. Save.
-
-SSL usually provisions within a few minutes (Render + Cloudflare both terminate HTTPS).
-
-### Step 6 — Verify
-
-1. Visit **https://potion.cameronrmiller.com**
-2. Confirm ingredient count loads, pick a potion, check combos.
-3. On your portfolio, link **Live** to that URL (see `Portfolio/src/data/projects.ts`).
-
-### Step 7 — Keep the sheet viewable
-
-Render has no Google login for your app — it pulls CSV over HTTPS. The sheet must remain **Anyone with the link can view** (read-only). DM-only edit is unchanged.
 
 ---
 
