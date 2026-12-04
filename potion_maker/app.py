@@ -3,15 +3,26 @@
 from __future__ import annotations
 
 import os
+import time
 import traceback
 from functools import lru_cache
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 
+from potion_maker.inventory import (
+    clean_items,
+    load_state,
+    match_inventory,
+    parse_iso,
+    token_error,
+    update_state,
+    utc_now,
+)
 from potion_maker.models import Potion
 from potion_maker.sheets import SheetLoader
 from potion_maker.solver import (
+    analyze_stock,
     combo_to_dict,
     combos_for_potion,
     combos_for_slot,
@@ -27,6 +38,7 @@ _data_cache: dict | None = None
 _data_error: str | None = None
 
 POTION_TYPE_ORDER = ("combat", "utility", "whimsy")
+REFRESH_WAIT_SECONDS = 15
 
 
 def group_potions_by_type(potions: list[Potion]) -> list[dict]:
@@ -196,6 +208,149 @@ def api_experiment():
             "count": len(combos),
         }
     )
+
+
+def _request_token() -> str:
+    header = request.headers.get("X-Potion-Token", "")
+    if header:
+        return header
+    auth = request.headers.get("Authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return (request.args.get("token") or "").strip()
+
+
+def _reject_token():
+    message = token_error(_request_token())
+    if not message:
+        return None
+    return jsonify({"ok": False, "error": message}), 401
+
+
+def build_stock_response() -> dict:
+    state = load_state()
+    snap = state.get("snapshot") if isinstance(state.get("snapshot"), dict) else None
+    empty = {
+        "connected": False,
+        "actorName": "",
+        "containerName": "",
+        "syncedAt": None,
+        "onHand": [],
+        "outOfStock": [],
+        "unmatched": [],
+        "craftable": [],
+        "stockUp": [],
+        "further": [],
+        "matchedCount": 0,
+        "onHandCount": 0,
+    }
+    if not snap:
+        return empty
+
+    data = load_game_data()
+    matched = match_inventory(data["ingredients"], snap.get("items") or [])
+    analysis = analyze_stock(data["ingredients"], data["potions"], matched["owned"])
+    return {
+        "connected": True,
+        "actorName": snap.get("actorName") or "",
+        "containerName": snap.get("containerName") or "",
+        "syncedAt": snap.get("syncedAt"),
+        "onHand": matched["onHand"],
+        "outOfStock": matched["outOfStock"],
+        "unmatched": matched["unmatched"],
+        "matchedCount": len(matched["onHand"]) + len(matched["outOfStock"]),
+        "onHandCount": len(matched["onHand"]),
+        "craftable": analysis["craftable"],
+        "stockUp": analysis["stockUp"],
+        "further": analysis["further"],
+    }
+
+
+@app.route("/api/foundry/sync", methods=["POST"])
+def api_foundry_sync():
+    rejected = _reject_token()
+    if rejected:
+        return rejected
+
+    body = request.get_json(force=True, silent=True) or {}
+    items = clean_items(body.get("items"))
+    if items is None:
+        return jsonify({"ok": False, "error": "items must be a list"}), 400
+
+    snapshot = {
+        "actorName": str(body.get("actorName") or "").strip(),
+        "containerName": str(body.get("containerName") or "").strip(),
+        "items": items,
+        "syncedAt": utc_now().isoformat(),
+    }
+    clear_refresh = body.get("reason") == "refresh"
+
+    def mutate(state: dict) -> None:
+        state["snapshot"] = snapshot
+        if clear_refresh:
+            state["refreshRequestedAt"] = None
+
+    update_state(mutate)
+    return jsonify({"ok": True, "syncedAt": snapshot["syncedAt"], "items": len(items)})
+
+
+@app.route("/api/foundry/poll")
+def api_foundry_poll():
+    rejected = _reject_token()
+    if rejected:
+        return rejected
+    requested = load_state().get("refreshRequestedAt")
+    return jsonify({"ok": True, "refresh": bool(requested), "refreshRequestedAt": requested})
+
+
+@app.route("/api/foundry/refresh", methods=["POST"])
+def api_foundry_refresh():
+    """Ask the open Foundry tab for a fresh read, then wait for it."""
+    requested_at = utc_now()
+
+    def request_refresh(state: dict) -> None:
+        state["refreshRequestedAt"] = requested_at.isoformat()
+
+    update_state(request_refresh)
+
+    fresh = False
+    deadline = time.time() + REFRESH_WAIT_SECONDS
+    while time.time() < deadline:
+        state = load_state()
+        snap = state.get("snapshot") if isinstance(state.get("snapshot"), dict) else None
+        synced = parse_iso(snap.get("syncedAt") if snap else None)
+        if state.get("refreshRequestedAt") is None and synced is not None and synced >= requested_at:
+            fresh = True
+            break
+        time.sleep(0.4)
+
+    try:
+        stock = build_stock_response()
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+    if not fresh:
+        return jsonify(
+            {
+                "ok": False,
+                "error": (
+                    "The Foundry tab did not answer. Open the game and confirm the Potion Maker "
+                    "helper script is running. If that tab has been in the background, click it "
+                    "once and try again."
+                ),
+                "stock": stock,
+            }
+        ), 504
+
+    return jsonify({"ok": True, "stock": stock})
+
+
+@app.route("/api/foundry/stock")
+def api_foundry_stock():
+    try:
+        return jsonify({"ok": True, "stock": build_stock_response()})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
 
 
 @app.errorhandler(500)

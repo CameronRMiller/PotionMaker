@@ -6,3 +6,7 @@ __pycache__/
 venv/
 *.egg-info/
 .pytest_cache/
+data/foundry_snapshot.json
+data/*.lock
+data/*.tmp
+data/*.json.tmp

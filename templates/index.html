@@ -25,13 +25,23 @@
   {% endif %}
 
   <nav class="tabs">
-    <button type="button" class="tab active" data-tab="craft">Craft known potion</button>
+    <button type="button" class="tab active" data-tab="stock">On hand</button>
+    <button type="button" class="tab" data-tab="craft">Craft known potion</button>
     <button type="button" class="tab" data-tab="discover">Discover new potions</button>
     <button type="button" class="tab" data-tab="experiment">Custom experiment</button>
   </nav>
 
   <main>
-    <section id="panel-craft" class="panel active">
+    <section id="panel-stock" class="panel active">
+      <p>Ingredients in your Alchemy Ingredients container, potions that stock can craft, and the cheapest things to buy next.</p>
+      <button type="button" id="check-stock" class="btn-primary" {% if error %}disabled{% endif %}>Check ingredients</button>
+      <span id="stock-status" class="status"></span>
+      <div id="stock-results">
+        <p class="meta">Loading the latest inventory…</p>
+      </div>
+    </section>
+
+    <section id="panel-craft" class="panel">
       <label id="potion-picker-label">Select potion</label>
       <div class="potion-picker" id="potion-picker">
         <button

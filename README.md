@@ -26,6 +26,22 @@ This project is **actively used** at our table. You're welcome to browse the she
 
 Data reloads when you click **Reload sheet data** or restart the server.
 
+- **On hand** — With the Foundry game open, reads Dante's Alchemy Ingredients container and lists potions that stock can craft, plus the cheapest ingredients to buy next.
+
+## Foundry inventory
+
+Foundry does not publish inventory over HTTP. A userscript in your open game tab reads the container and sends it to this app.
+
+1. Set `FOUNDRY_SYNC_TOKEN` in `.env` (local) or the Render environment (potion.cameronrmiller.com). Use a long random string.
+2. Install [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
+3. Add `foundry/potion-maker.user.js` as a new script. It runs on `https://elthan.forge-vtt.com/game`.
+4. Reload the world. Paste the same token when the script asks.
+5. On Potion Maker, open **On hand** and click **Check ingredients**.
+
+For a local server, set `SERVER_ORIGIN` at the top of the userscript to `http://127.0.0.1:5000` before loading the game.
+
+The script has to be running in a Foundry tab that is awake. If a check sits until it times out, click the Foundry tab once and try again. Quantity `0` does not count as owned. Each potion is judged on its own: the list means you could make that potion once, and it does not spend one stack across every potion at the same time.
+
 ---
 
 ## Run locally

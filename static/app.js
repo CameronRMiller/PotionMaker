@@ -239,3 +239,161 @@ document.getElementById("run-experiment")?.addEventListener("click", async () =>
     el.innerHTML = `<p class="alert">${e.message}</p>`;
   }
 });
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatSynced(iso) {
+  if (!iso) return "not yet";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString();
+}
+
+function ingredientLine(names, using, missing) {
+  const have = new Map((using || []).map((row) => [row.name, row.quantity]));
+  const buy = new Map((missing || []).map((row) => [row.name, row.cost]));
+  return names
+    .map((name) => {
+      const safe = escapeHtml(name);
+      if (have.has(name)) return `${safe} <span class="qty">×${have.get(name)}</span>`;
+      if (buy.has(name)) return `${safe} <span class="need">buy ${buy.get(name)} gp</span>`;
+      return safe;
+    })
+    .join(" + ");
+}
+
+function potionLabel(potion) {
+  const effect = potion.effect
+    ? `<div class="meta">${escapeHtml(potion.effect)}</div>`
+    : "";
+  return `<strong class="${typeClass(potion.type)}">${escapeHtml(potion.name)}</strong> — ${escapeHtml(potion.type)} ${potion.required_score}${effect}`;
+}
+
+function renderPills(rows, className, format) {
+  if (!rows.length) return "";
+  return `<ul class="ingredient-pills">${rows.map((row) => `<li class="pill ${className}">${format(row)}</li>`).join("")}</ul>`;
+}
+
+function renderStock(stock) {
+  const el = document.getElementById("stock-results");
+  if (!el) return;
+  if (!stock || !stock.connected) {
+    el.innerHTML = "<p class='meta'>No ingredients yet. Open the Foundry game with the helper script installed, then click Check ingredients.</p>";
+    return;
+  }
+
+  const status = `<p class="meta">${escapeHtml(stock.actorName || "Character")} · ${escapeHtml(stock.containerName || "Alchemy Ingredients")} · ${stock.matchedCount} matched · synced ${escapeHtml(formatSynced(stock.syncedAt))}</p>`;
+
+  const onHand = renderPills(stock.onHand || [], "", (row) => `${escapeHtml(row.name)} <span class="qty">×${row.quantity}</span>`);
+  const out = renderPills(stock.outOfStock || [], "out", (row) => `${escapeHtml(row.name)} <span class="qty">×${row.quantity}</span>`);
+  const unmatched = renderPills(stock.unmatched || [], "unmatched", (row) => {
+    const hint = row.suggestion ? ` <span class="meta">· close to ${escapeHtml(row.suggestion)}</span>` : "";
+    return `${escapeHtml(row.name)} <span class="qty">×${row.quantity}</span>${hint}`;
+  });
+
+  const craftable = stock.craftable || [];
+  const craftableHtml = craftable.length
+    ? `<ul class="combo-list">${craftable
+        .map((entry, i) => {
+          const c = entry.combo;
+          return `<li class="combo-card${i === 0 ? " best" : ""}">
+            ${i === 0 ? "<span class='rank'>Cheapest</span>" : `<span class='rank'>#${i + 1}</span>`}
+            <div>${potionLabel(entry.potion)}</div>
+            <div class="ingredients">${ingredientLine(c.ingredients, entry.using, entry.missing)}</div>
+            <div class="stats">${c.combat}C ${c.utility}U ${c.whimsy}W → ${formatCraftable(c)}</div>
+            <div class="cost">${c.cost} gp in ingredients you have</div>
+          </li>`;
+        })
+        .join("")}</ul>`
+    : "<p class='meta'>No discovered potion can be made from what you are holding.</p>";
+
+  const held = (stock.onHand || []).map((row) => ({ name: row.name, quantity: row.quantity }));
+  const stockUp = stock.stockUp || [];
+  const stockUpHtml = stockUp.length
+    ? stockUp
+        .map((buy) => {
+          const potions = (buy.potions || [])
+            .map((entry) => `<li>${potionLabel(entry.potion)}<div class="ingredients">${ingredientLine(entry.combo.ingredients, held, [{ name: buy.name, cost: buy.cost }])}</div></li>`)
+            .join("");
+          const label = buy.potionsUnlocked === 1 ? "1 potion" : `${buy.potionsUnlocked} potions`;
+          return `<article class="combo-card buy-card">
+            <h3>${escapeHtml(buy.name)} <span class="cost">${buy.cost} gp</span></h3>
+            <p class="meta">Buying one unlocks ${label}</p>
+            <ul>${potions}</ul>
+          </article>`;
+        })
+        .join("")
+    : "<p class='meta'>No single purchase unlocks another potion.</p>";
+
+  const further = stock.further || [];
+  const furtherHtml = further.length
+    ? `<ul class="combo-list">${further
+        .map((entry) => {
+          const missing = (entry.missing || [])
+            .map((row) => `${escapeHtml(row.name)} (${row.cost} gp)`)
+            .join(", ");
+          return `<li class="combo-card">
+            <div>${potionLabel(entry.potion)}</div>
+            <div class="ingredients">${ingredientLine(entry.combo.ingredients, entry.using, entry.missing)}</div>
+            <div class="meta">Buy ${missing}</div>
+            <div class="cost">${entry.marginalCost} gp still to spend</div>
+          </li>`;
+        })
+        .join("")}</ul>`
+    : "";
+
+  const furtherBlock = further.length
+    ? `<h2 class="section-title">Other potions</h2><p class="meta">These need more than one ingredient you do not have. The mix is the smallest gold amount left to spend.</p>${furtherHtml}`
+    : "";
+
+  el.innerHTML = `
+    ${status}
+    <h2 class="section-title">On hand</h2>
+    ${onHand || "<p class='meta'>Nothing in the container with quantity 1 or more matches the sheet.</p>"}
+    ${out ? `<h2 class="section-title">Out</h2>${out}` : ""}
+    ${unmatched ? `<h2 class="section-title">Not on the sheet</h2><p class="meta">These names did not match an ingredient. A close name is only a hint.</p>${unmatched}` : ""}
+    <h2 class="section-title">Can craft now</h2>
+    ${craftableHtml}
+    <h2 class="section-title">Buy next</h2>
+    <p class="meta">Ranked by how many potions one purchase unlocks, then by cost.</p>
+    ${stockUpHtml}
+    ${furtherBlock}
+  `;
+}
+
+async function loadStock() {
+  const el = document.getElementById("stock-results");
+  if (!el) return;
+  try {
+    const data = await api("/api/foundry/stock");
+    renderStock(data.stock);
+  } catch (e) {
+    el.innerHTML = `<p class="alert">${escapeHtml(e.message)}</p>`;
+  }
+}
+
+document.getElementById("check-stock")?.addEventListener("click", async () => {
+  const button = document.getElementById("check-stock");
+  const status = document.getElementById("stock-status");
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  status.textContent = "Asking the Foundry tab…";
+  try {
+    const res = await fetch("/api/foundry/refresh", { method: "POST" });
+    const data = await res.json();
+    if (data.stock) renderStock(data.stock);
+    status.textContent = data.ok ? "Updated from Foundry." : data.error || "Foundry did not answer.";
+  } catch (e) {
+    status.textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+loadStock();

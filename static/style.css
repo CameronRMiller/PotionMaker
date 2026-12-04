@@ -311,6 +311,52 @@ footer a {
   flex: 1;
 }
 
+.section-title {
+  margin: 1.35rem 0 0.4rem;
+  font-size: 1.05rem;
+}
+
+.ingredient-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.4rem 0 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.9rem;
+}
+
+.pill.out,
+.pill.unmatched {
+  opacity: 0.75;
+}
+
+.pill .qty,
+.need {
+  color: var(--gold);
+}
+
+.buy-card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.buy-card ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.buy-card li {
+  margin: 0.15rem 0;
+}
+
 .potion-picker-tooltip {
   position: fixed;
   z-index: 200;
