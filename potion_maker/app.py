@@ -6,6 +6,7 @@ import os
 import time
 import traceback
 from functools import lru_cache
+from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
@@ -33,6 +34,22 @@ load_dotenv()
 
 app = Flask(__name__, template_folder="../templates", static_folder="../static")
 app.json.ensure_ascii = False
+
+_STATIC_ROOT = Path(__file__).resolve().parent.parent / "static"
+
+
+def static_version(filename: str) -> str:
+    """Change the script URL when the file changes so browsers drop a cached copy."""
+    path = _STATIC_ROOT / filename
+    try:
+        return str(int(path.stat().st_mtime))
+    except OSError:
+        return "1"
+
+
+@app.context_processor
+def inject_static_version():
+    return {"static_v": static_version}
 
 _data_cache: dict | None = None
 _data_error: str | None = None
