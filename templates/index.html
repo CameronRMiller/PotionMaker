@@ -7,11 +7,18 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=static_v('style.css')) }}">
 </head>
 <body>
-  <header>
-    <h1>Potion Maker</h1>
-    <p class="subtitle">Cheapest ingredient mixes from your Google Sheet</p>
-    <button type="button" id="refresh-btn" class="btn-secondary">Reload sheet data</button>
-    <span id="status" class="status"></span>
+  <header class="topbar">
+    <div>
+      <h1>Potion Maker</h1>
+      <p class="subtitle">What you can make right now, what you are holding, and what each potion still needs</p>
+    </div>
+    <div class="topbar-actions">
+      <span id="status" class="status"></span>
+      <button type="button" id="check-stock" class="btn-primary" {% if error %}disabled{% endif %}>Check ingredients</button>
+      <span id="stock-status" class="status"></span>
+      <button type="button" id="refresh-btn" class="btn-secondary">Reload sheet</button>
+      <a class="text-link" href="https://docs.google.com/spreadsheets/d/{{ spreadsheet_id }}/edit" target="_blank" rel="noopener">Sheet</a>
+    </div>
   </header>
 
   {% if error %}
@@ -25,91 +32,137 @@
   {% endif %}
 
   <nav class="tabs">
-    <button type="button" class="tab active" data-tab="stock">On hand</button>
-    <button type="button" class="tab" data-tab="craft">Craft known potion</button>
-    <button type="button" class="tab" data-tab="discover">Discover new potions</button>
-    <button type="button" class="tab" data-tab="experiment">Custom experiment</button>
+    <button type="button" class="tab active" data-tab="craftable">Craftable now</button>
+    <button type="button" class="tab" data-tab="stock">Stock</button>
+    <button type="button" class="tab" data-tab="potions">Potions</button>
   </nav>
 
+  <p id="sync-line" class="meta sync-line"></p>
+
   <main>
-    <section id="panel-stock" class="panel active">
-      <p>Ingredients in your Alchemy Ingredients container, potions that stock can craft, and the cheapest things to buy next.</p>
-      <button type="button" id="check-stock" class="btn-primary" {% if error %}disabled{% endif %}>Check ingredients</button>
-      <span id="stock-status" class="status"></span>
-      <div id="stock-results">
-        <p class="meta">Loading the latest inventory…</p>
-      </div>
-    </section>
-
-    <section id="panel-craft" class="panel">
-      <label id="potion-picker-label">Select potion</label>
-      <div class="potion-picker" id="potion-picker">
-        <button
-          type="button"
-          class="potion-picker-toggle"
-          id="potion-picker-toggle"
-          aria-haspopup="listbox"
-          aria-expanded="false"
-          aria-labelledby="potion-picker-label"
-          {% if error %}disabled{% endif %}
-        >— Choose a potion —</button>
-        <div class="potion-picker-tooltip" id="potion-tooltip" role="tooltip" hidden></div>
-        <div class="potion-picker-menu" id="potion-picker-menu" role="listbox" hidden>
-          {% for group in potion_groups %}
-          <div class="potion-picker-group" role="group" aria-label="{{ group.label }}">
-            <div class="potion-picker-group-label type-{{ group.type }}">{{ group.label }}</div>
-            {% for p in group.potions %}
-            <button
-              type="button"
-              class="potion-picker-option type-{{ group.type }}"
-              role="option"
-              data-name="{{ p.name | e }}"
-              data-type="{{ p.potion_type }}"
-              data-score="{{ p.required_score }}"
-              data-effect="{{ p.effect | e }}"
-            >
-              <span class="potion-picker-score">{{ p.required_score }}</span>
-              <span class="potion-picker-name">{{ p.name }}</span>
-            </button>
-            {% endfor %}
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-      <div id="potion-info" class="info-box hidden"></div>
-      <div id="craft-results"></div>
-    </section>
-
-    <section id="panel-discover" class="panel">
-      <p>Undiscovered potion slots and the cheapest mixes to hit each one.</p>
-      <button type="button" id="load-discovery" class="btn-primary" {% if error %}disabled{% endif %}>Load discovery targets</button>
-      <div id="discovery-results"></div>
-    </section>
-
-    <section id="panel-experiment" class="panel">
-      <p>Enter a target type and score to find the cheapest three-ingredient mix.</p>
-      <div class="experiment-form">
+    <section id="panel-craftable" class="panel active">
+      <div class="filters">
         <label>
           Type
-          <select id="exp-type">
+          <select id="craftable-type">
+            <option value="all">All types</option>
             <option value="combat">Combat</option>
             <option value="utility">Utility</option>
             <option value="whimsy">Whimsy</option>
           </select>
         </label>
         <label>
-          Score
-          <input type="number" id="exp-score" min="0" value="5">
+          Sort
+          <select id="craftable-sort">
+            <option value="cost">Sheet cost</option>
+            <option value="score">Score</option>
+            <option value="name">Name</option>
+          </select>
         </label>
-        <button type="button" id="run-experiment" class="btn-primary" {% if error %}disabled{% endif %}>Find cheapest mix</button>
       </div>
-      <div id="experiment-results"></div>
+      <div id="craftable-results">
+        <p class="meta">Loading the latest inventory…</p>
+      </div>
+    </section>
+
+    <section id="panel-stock" class="panel">
+      <div class="subtabs" role="tablist">
+        <button type="button" class="subtab active" data-stock-view="ingredients">Ingredients</button>
+        <button type="button" class="subtab" data-stock-view="pantry">Keep stocked</button>
+      </div>
+      <div id="stock-view-ingredients">
+        <div class="filters">
+          <label>
+            Search
+            <input type="search" id="stock-search" placeholder="Ingredient name">
+          </label>
+          <label>
+            Show
+            <select id="stock-filter">
+              <option value="all">Everything</option>
+              <option value="hand">On hand</option>
+              <option value="out">Out</option>
+            </select>
+          </label>
+          <label>
+            Sort
+            <select id="stock-sort">
+              <option value="name">Name</option>
+              <option value="quantity">Quantity</option>
+              <option value="cost">Cost</option>
+            </select>
+          </label>
+        </div>
+        <div id="stock-results">
+          <p class="meta">Loading the latest inventory…</p>
+        </div>
+      </div>
+      <div id="stock-view-pantry" hidden>
+        <div class="filters">
+          <label>
+            Sort
+            <select id="pantry-sort">
+              <option value="buy">Need to buy</option>
+              <option value="cost">Cost</option>
+              <option value="name">Name</option>
+              <option value="potions">Potions</option>
+            </select>
+          </label>
+        </div>
+        <div id="pantry-results">
+          <p class="meta">Loading the latest inventory…</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-potions" class="panel">
+      <div class="filters">
+        <label>
+          Search
+          <input type="search" id="potion-search" placeholder="Potion name">
+        </label>
+        <label>
+          Type
+          <select id="potion-type">
+            <option value="all">All types</option>
+            <option value="combat">Combat</option>
+            <option value="utility">Utility</option>
+            <option value="whimsy">Whimsy</option>
+          </select>
+        </label>
+        <label>
+          Known
+          <select id="potion-known">
+            <option value="all">Known and unknown</option>
+            <option value="known">Known</option>
+            <option value="unknown">Unknown</option>
+          </select>
+        </label>
+        <label>
+          Stock
+          <select id="potion-ready">
+            <option value="all">Ready and needs a buy</option>
+            <option value="ready">Ready</option>
+            <option value="buy">Needs a purchase</option>
+          </select>
+        </label>
+        <label>
+          Sort
+          <select id="potion-sort">
+            <option value="ready">Ready first</option>
+            <option value="buy">Gold to buy</option>
+            <option value="sheet">Sheet price</option>
+            <option value="owned">Already owned</option>
+            <option value="score">Score</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
+      <div id="potion-results">
+        <p class="meta">Loading the latest inventory…</p>
+      </div>
     </section>
   </main>
-
-  <footer>
-    <p>Sheet: <a href="https://docs.google.com/spreadsheets/d/{{ spreadsheet_id }}/edit" target="_blank" rel="noopener">Open spreadsheet</a></p>
-  </footer>
 
   <script src="{{ url_for('static', filename='app.js', v=static_v('app.js')) }}"></script>
 </body>

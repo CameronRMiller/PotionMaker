@@ -24,6 +24,8 @@ from potion_maker.models import Potion
 from potion_maker.sheets import SheetLoader
 from potion_maker.solver import (
     analyze_stock,
+    catalog_potions,
+    stocking_list,
     combo_to_dict,
     combos_for_potion,
     combos_for_slot,
@@ -244,39 +246,42 @@ def _reject_token():
     return jsonify({"ok": False, "error": message}), 401
 
 
+def _ingredient_rows(ingredients, owned: dict[str, int]) -> list[dict]:
+    rows = [
+        {
+            "name": item.name,
+            "quantity": int(owned.get(item.name, 0)),
+            "cost": round(item.cost, 2),
+            "combat": item.combat,
+            "utility": item.utility,
+            "whimsy": item.whimsy,
+        }
+        for item in ingredients
+    ]
+    rows.sort(key=lambda row: row["name"].lower())
+    return rows
+
+
 def build_stock_response() -> dict:
     state = load_state()
     snap = state.get("snapshot") if isinstance(state.get("snapshot"), dict) else None
-    empty = {
-        "connected": False,
-        "actorName": "",
-        "containerName": "",
-        "syncedAt": None,
-        "onHand": [],
-        "outOfStock": [],
-        "unmatched": [],
-        "craftable": [],
-        "stockUp": [],
-        "further": [],
-        "matchedCount": 0,
-        "onHandCount": 0,
-    }
-    if not snap:
-        return empty
-
     data = load_game_data()
-    matched = match_inventory(data["ingredients"], snap.get("items") or [])
-    analysis = analyze_stock(data["ingredients"], data["potions"], matched["owned"])
+    matched = match_inventory(data["ingredients"], (snap or {}).get("items") or [])
+    owned = matched["owned"]
+    analysis = analyze_stock(data["ingredients"], data["potions"], owned)
     return {
-        "connected": True,
-        "actorName": snap.get("actorName") or "",
-        "containerName": snap.get("containerName") or "",
-        "syncedAt": snap.get("syncedAt"),
+        "connected": snap is not None,
+        "actorName": (snap or {}).get("actorName") or "",
+        "containerName": (snap or {}).get("containerName") or "",
+        "syncedAt": (snap or {}).get("syncedAt"),
         "onHand": matched["onHand"],
         "outOfStock": matched["outOfStock"],
         "unmatched": matched["unmatched"],
         "matchedCount": len(matched["onHand"]) + len(matched["outOfStock"]),
         "onHandCount": len(matched["onHand"]),
+        "ingredients": _ingredient_rows(data["ingredients"], owned),
+        "catalog": catalog_potions(data["ingredients"], data["potions"], owned),
+        "pantry": stocking_list(data["ingredients"], data["potions"], owned),
         "craftable": analysis["craftable"],
         "stockUp": analysis["stockUp"],
         "further": analysis["further"],

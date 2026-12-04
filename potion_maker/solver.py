@@ -254,6 +254,276 @@ def _potion_key_from_entry(entry: dict) -> tuple[str, str, int]:
     return (potion["name"], potion["type"], potion["required_score"])
 
 
+class _MixHit:
+    __slots__ = ("combo", "missing", "spend", "total")
+
+    def __init__(self, combo: Combination, missing: tuple[str, ...], spend: float, total: float):
+        self.combo = combo
+        self.missing = missing
+        self.spend = spend
+        self.total = total
+
+
+def _keep_hit(pool: list[_MixHit], hit: _MixHit, rank, limit: int = 6) -> None:
+    """Keep the best few unique mixes under rank, lowest first."""
+    for index, existing in enumerate(pool):
+        if existing.combo.ingredients == hit.combo.ingredients:
+            if rank(hit) < rank(existing):
+                pool[index] = hit
+                pool.sort(key=rank)
+            return
+    pool.append(hit)
+    pool.sort(key=rank)
+    if len(pool) > limit:
+        del pool[limit:]
+
+
+def _mix_path(
+    hit: _MixHit,
+    cost_by_name: dict[str, float],
+    owned_qty: dict[str, int],
+) -> dict:
+    missing = hit.missing
+    using = tuple(name for name in hit.combo.ingredients if name not in missing)
+    return {
+        "combo": combo_to_dict(hit.combo),
+        "marginalCost": hit.spend,
+        "missing": [{"name": name, "cost": round(cost_by_name.get(name, 0.0), 2)} for name in missing],
+        "using": [{"name": name, "quantity": owned_qty.get(name, 0)} for name in using],
+        "ownedCount": len(using),
+    }
+
+
+def catalog_potions(
+    ingredients: list[Ingredient],
+    potions: list[Potion],
+    owned_qty: dict[str, int],
+) -> list[dict]:
+    """
+    For every potion, known or not, the mix that costs the least to finish
+    with current stock and the mix with the lowest sheet price.
+
+    A handful of other strong mixes are kept so a potion is not a single answer.
+    Each potion is judged on its own and does not consume stock reserved by another.
+    """
+    cost_by_name = {item.name: item.cost for item in ingredients}
+    by_slot: dict[tuple[PotionType, int], list[Potion]] = {}
+    for potion in potions:
+        by_slot.setdefault((potion.potion_type, potion.required_score), []).append(potion)
+
+    by_spend: dict[tuple[str, PotionType, int], list[_MixHit]] = {}
+    by_sheet: dict[tuple[str, PotionType, int], list[_MixHit]] = {}
+
+    def spend_rank(hit: _MixHit):
+        return (hit.spend, hit.total, hit.combo.ingredients)
+
+    def sheet_rank(hit: _MixHit):
+        return (hit.total, hit.spend, hit.combo.ingredients)
+
+    if len(ingredients) >= 3 and potions:
+        for combo in all_combinations(ingredients, max_results=None):
+            names = combo.ingredients
+            missing = tuple(name for name in names if owned_qty.get(name, 0) < 1)
+            spend = round(sum(cost_by_name.get(name, 0.0) for name in missing), 2)
+            total = round(combo.cost, 2)
+            hit = _MixHit(combo, missing, spend, total)
+            for potion_type, score in combo.craftable_options:
+                for potion in by_slot.get((potion_type, score), ()):
+                    key = _potion_key(potion)
+                    _keep_hit(by_spend.setdefault(key, []), hit, spend_rank)
+                    _keep_hit(by_sheet.setdefault(key, []), hit, sheet_rank)
+
+    type_order = {"combat": 0, "utility": 1, "whimsy": 2}
+    ordered = sorted(
+        potions,
+        key=lambda potion: (
+            type_order.get(potion.potion_type, 9),
+            potion.required_score,
+            potion.name.lower(),
+        ),
+    )
+
+    catalog: list[dict] = []
+    for potion in ordered:
+        key = _potion_key(potion)
+        spend_hits = by_spend.get(key) or []
+        sheet_hits = by_sheet.get(key) or []
+        with_stock = _mix_path(spend_hits[0], cost_by_name, owned_qty) if spend_hits else None
+        cheapest = _mix_path(sheet_hits[0], cost_by_name, owned_qty) if sheet_hits else None
+        seen: set[tuple[str, str, str]] = set()
+        if with_stock:
+            seen.add(tuple(with_stock["combo"]["ingredients"]))
+        if cheapest:
+            seen.add(tuple(cheapest["combo"]["ingredients"]))
+        alternatives: list[dict] = []
+        for hit in list(spend_hits) + list(sheet_hits):
+            if hit.combo.ingredients in seen:
+                continue
+            seen.add(hit.combo.ingredients)
+            alternatives.append(_mix_path(hit, cost_by_name, owned_qty))
+            if len(alternatives) == 4:
+                break
+        catalog.append(
+            {
+                "potion": _potion_dict(potion),
+                "discovered": potion.discovered,
+                "withStock": with_stock,
+                "cheapest": cheapest,
+                "alternatives": alternatives,
+                "ownedCount": with_stock["ownedCount"] if with_stock else 0,
+                "marginalCost": with_stock["marginalCost"] if with_stock else None,
+                "sheetCost": cheapest["combo"]["cost"] if cheapest else None,
+                "ready": bool(with_stock and with_stock["marginalCost"] == 0),
+            }
+        )
+    return catalog
+
+
+def stocking_list(
+    ingredients: list[Ingredient],
+    potions: list[Potion],
+    owned_qty: dict[str, int] | None = None,
+) -> dict:
+    """
+    Cheapest set of known ingredients that can still make every potion.
+
+    One of each is enough: potions are judged one at a time and do not share stock.
+    The set is compared with what you are holding, but owning something does not
+    change which ingredients belong on the list.
+    """
+    owned = owned_qty or {}
+    cost_by_name = {item.name: item.cost for item in ingredients}
+    stats = {item.name: item for item in ingredients}
+    by_slot: dict[tuple[PotionType, int], list[Potion]] = {}
+    for potion in potions:
+        by_slot.setdefault((potion.potion_type, potion.required_score), []).append(potion)
+
+    triple_potions: dict[tuple[str, str, str], set[tuple[str, PotionType, int]]] = {}
+    potion_triples: dict[tuple[str, PotionType, int], list[tuple[str, str, str]]] = {}
+    if len(ingredients) >= 3 and potions:
+        for combo in all_combinations(ingredients, max_results=None):
+            names = combo.ingredients
+            keys: list[tuple[str, PotionType, int]] = []
+            for potion_type, score in combo.craftable_options:
+                for potion in by_slot.get((potion_type, score), ()):
+                    key = _potion_key(potion)
+                    keys.append(key)
+                    potion_triples.setdefault(key, []).append(names)
+            if keys:
+                triple_potions.setdefault(names, set()).update(keys)
+
+    needed = set(potion_triples)
+
+    def covered_by(chosen: set[str]) -> set[tuple[str, PotionType, int]]:
+        hit: set[tuple[str, PotionType, int]] = set()
+        for names, keys in triple_potions.items():
+            if all(name in chosen for name in names):
+                hit.update(keys)
+        return hit
+
+    def covers_all(chosen: set[str]) -> bool:
+        return needed <= covered_by(chosen)
+
+    selected: set[str] = set()
+    covered: set[tuple[str, PotionType, int]] = set()
+    guard = 0
+    while needed - covered and guard < 80:
+        guard += 1
+        best_rank = None
+        best_names: tuple[str, str, str] | None = None
+        for names, keys in triple_potions.items():
+            newly = keys - covered
+            if not newly:
+                continue
+            marginal = round(sum(cost_by_name[name] for name in names if name not in selected), 2)
+            rank = (marginal / len(newly), marginal, -len(newly), names)
+            if best_rank is None or rank < best_rank:
+                best_rank = rank
+                best_names = names
+        if best_names is None:
+            break
+        selected.update(best_names)
+        covered = covered_by(selected)
+
+    changed = True
+    while changed:
+        changed = False
+        for name in sorted(selected, key=lambda item: (-cost_by_name[item], item.lower())):
+            trial = selected - {name}
+            if covers_all(trial):
+                selected = trial
+                changed = True
+                break
+
+    for _ in range(8):
+        swapped = False
+        for name in sorted(selected, key=lambda item: (-cost_by_name[item], item.lower())):
+            for other, other_cost in sorted(cost_by_name.items(), key=lambda item: (item[1], item[0].lower())):
+                if other in selected or other_cost >= cost_by_name[name]:
+                    continue
+                trial = (selected - {name}) | {other}
+                if covers_all(trial):
+                    selected = trial
+                    swapped = True
+                    break
+            if swapped:
+                break
+        if not swapped:
+            break
+
+    covered = covered_by(selected)
+    use_counts: dict[str, int] = {name: 0 for name in selected}
+    for key, triples in potion_triples.items():
+        inside = [names for names in triples if all(name in selected for name in names)]
+        if not inside:
+            continue
+        chosen = min(inside, key=lambda names: (round(sum(cost_by_name[name] for name in names), 2), names))
+        for name in chosen:
+            use_counts[name] = use_counts.get(name, 0) + 1
+
+    rows = []
+    for name in selected:
+        item = stats[name]
+        quantity = int(owned.get(name, 0))
+        rows.append(
+            {
+                "name": name,
+                "cost": round(item.cost, 2),
+                "combat": item.combat,
+                "utility": item.utility,
+                "whimsy": item.whimsy,
+                "quantity": quantity,
+                "owned": quantity >= 1,
+                "potions": use_counts.get(name, 0),
+            }
+        )
+    rows.sort(key=lambda row: (row["owned"], row["cost"], row["name"].lower()))
+
+    uncovered = []
+    for potion in potions:
+        if _potion_key(potion) in covered:
+            continue
+        uncovered.append(
+            {
+                "name": potion.name,
+                "type": potion.potion_type,
+                "required_score": potion.required_score,
+                "discovered": potion.discovered,
+            }
+        )
+    uncovered.sort(key=lambda row: (row["type"], row["required_score"], row["name"].lower()))
+
+    buy_cost = round(sum(row["cost"] for row in rows if not row["owned"]), 2)
+    return {
+        "ingredients": rows,
+        "totalCost": round(sum(row["cost"] for row in rows), 2),
+        "buyCost": buy_cost,
+        "haveCount": sum(1 for row in rows if row["owned"]),
+        "covered": len(covered),
+        "uncovered": uncovered,
+    }
+
+
 def combo_to_dict(c: Combination) -> dict:
     opts = [{"type": t, "score": s} for t, s in c.craftable_options]
     return {
